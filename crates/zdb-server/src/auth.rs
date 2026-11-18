@@ -25,21 +25,24 @@ pub fn hash_key(key: &str) -> String {
 }
 
 /// Cryptographically secure random bytes from the operating system.
-#[cfg(unix)]
 pub fn random_bytes(n: usize) -> Result<Vec<u8>, String> {
-    use std::io::Read;
-    let mut f = std::fs::File::open("/dev/urandom")
-        .map_err(|e| format!("cannot open /dev/urandom: {e}"))?;
-    let mut buf = vec![0u8; n];
-    f.read_exact(&mut buf)
-        .map_err(|e| format!("cannot read random bytes: {e}"))?;
-    Ok(buf)
-}
-
-/// Cryptographically secure random bytes from the operating system.
-#[cfg(not(unix))]
-pub fn random_bytes(_n: usize) -> Result<Vec<u8>, String> {
-    Err("key generation needs a unix-like system (Linux, macOS, Android)".into())
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        let mut f = std::fs::File::open("/dev/urandom")
+            .map_err(|e| format!("cannot open /dev/urandom: {e}"))?;
+        let mut buf = vec![0u8; n];
+        f.read_exact(&mut buf)
+            .map_err(|e| format!("cannot read random bytes: {e}"))?;
+        Ok(buf)
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows: BCryptGenRandom through getrandom, the same source ring uses.
+        let mut buf = vec![0u8; n];
+        getrandom::getrandom(&mut buf).map_err(|e| format!("cannot read random bytes: {e}"))?;
+        Ok(buf)
+    }
 }
 
 /// A new random key such as `zk_pub_<64 hex chars>`. `kind` is cosmetic
