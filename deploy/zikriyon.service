@@ -1,0 +1,19 @@
+[Unit]
+Description=ZikriyonDB server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=zikriyon
+ExecStart=/usr/local/bin/zikriyon serve --config /var/lib/zikriyon/zikriyon.json
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/zikriyon
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

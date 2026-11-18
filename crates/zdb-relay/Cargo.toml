@@ -1,0 +1,31 @@
+[package]
+name = "zdb-relay"
+description = "ZikriyonDB relay: gives every device a unique public URL through an outbound tunnel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "zdb_relay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zikriyon-relay"
+path = "src/main.rs"
+
+[dependencies]
+zdb-server.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true
+rcgen.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+zdb-engine.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

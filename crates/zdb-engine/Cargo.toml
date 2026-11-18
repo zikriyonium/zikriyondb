@@ -1,0 +1,21 @@
+[package]
+name = "zdb-engine"
+description = "ZikriyonDB engine: data types, rows, catalog, tables, SQL execution"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+zdb-storage.workspace = true
+zdb-sql.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

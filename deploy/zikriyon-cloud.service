@@ -1,0 +1,20 @@
+[Unit]
+Description=ZikriyonDB Cloud control plane
+After=network-online.target zikriyon-relay.service
+Wants=network-online.target
+
+[Service]
+User=zikriyon
+Group=zikriyon
+ExecStart=/usr/local/bin/zikriyon-relay cloud-serve --config /var/lib/zikriyon-relay/relay.json --listen 127.0.0.1:8090
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/zikriyon-relay
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

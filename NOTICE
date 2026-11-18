@@ -1,0 +1,14 @@
+ZikriyonDB
+Copyright 2026 ZEAIPC (Zikr-e-Ameen Innovations & Programming Corporation)
+Reoti, Ballia, Uttar Pradesh 277209, India
+https://zeaipc.info
+
+The ZikriyonDB server, relay, engine and libraries in crates/ are licensed under
+the Business Source License 1.1 (see LICENSE). The client libraries in clients/
+and the examples in examples/ are licensed under the Apache License 2.0.
+
+"ZikriyonDB", "Zikriyon" and "ZEAIPC" are names used by ZEAIPC. This license
+grants no right to use these names, except to describe where the software
+comes from.
+
+This product includes third-party software; see THIRD_PARTY_LICENSES.txt.

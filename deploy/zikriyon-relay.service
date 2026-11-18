@@ -1,0 +1,24 @@
+[Unit]
+Description=ZikriyonDB relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=zikriyon
+Group=zikriyon
+ExecStart=/usr/local/bin/zikriyon-relay serve --config /var/lib/zikriyon-relay/relay.json
+# Shared secret for the control plane API (127.0.0.1:8081, behind Caddy).
+# Replace the placeholder with a long random value: openssl rand -hex 32
+# The API stays disabled (and the relay runs as before) when this is empty.
+Environment="ZIKRIYON_MASTER_KEY=change_me_in_production"
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/zikriyon-relay
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

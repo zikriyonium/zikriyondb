@@ -1,0 +1,34 @@
+[package]
+name = "zdb-server"
+description = "ZikriyonDB HTTP server: REST/JSON API, API keys, table permissions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "zdb_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zikriyon"
+path = "src/main.rs"
+
+[dependencies]
+zdb-engine.workspace = true
+zdb-sql.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true
+sha2.workspace = true
+rustls.workspace = true
+rustls-pemfile.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+rcgen.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,6 @@
+/target/
+/dist/
+*.zdb
+*.zdb.wal
+*.key
+.env

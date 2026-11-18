@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zikriyon Notes (login)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6f8; margin: 0; }
+    main { max-width: 480px; margin: 0 auto; padding: 16px; }
+    section, details { background: #fff; padding: 12px; border-radius: 8px; margin-bottom: 12px; }
+    input { width: 100%; box-sizing: border-box; margin: 4px 0 8px; padding: 9px; border: 1px solid #ccd; border-radius: 8px; }
+    button { padding: 8px 12px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; }
+    button.alt { background: #64748b; }
+    li { display: flex; gap: 8px; align-items: center; margin: 6px 0; list-style: none; }
+    li span { flex: 1; word-break: break-word; }
+    ul { padding: 0; margin: 0; }
+    #msg { min-height: 1.2em; font-size: .9rem; }
+    #msg.err { color: #b91c1c; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Notes</h1>
+
+  <details id="cfg">
+    <summary>Server settings</summary>
+    <label>Server URL <input id="url" value="http://localhost:7860"></label>
+    <label>App key (zk_pub_..., role "app") <input id="appkey" type="password"></label>
+    <button id="save" type="button">Save</button>
+  </details>
+
+  <section id="loginBox">
+    <input id="email" type="email" placeholder="email" autocomplete="username">
+    <input id="password" type="password" placeholder="password (8+ characters)" autocomplete="current-password">
+    <button id="login" type="button">Log in</button>
+    <button id="signup" type="button" class="alt">Sign up</button>
+  </section>
+
+  <section id="appBox" class="hidden">
+    <p>Signed in as <b id="who"></b> <button id="logout" type="button" class="alt">Log out</button></p>
+    <form id="add"><input id="body" placeholder="New note" required maxlength="500"><button>Add</button></form>
+    <ul id="list"></ul>
+  </section>
+  <p id="msg"></p>
+</main>
+
+<script src="../../clients/js/zikriyon.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let app = null, db = null;
+
+  function status(t, err) { $("msg").textContent = t || ""; $("msg").className = err ? "err" : ""; }
+
+  function showApp(user) {
+    $("loginBox").classList.add("hidden");
+    $("appBox").classList.remove("hidden");
+    $("who").textContent = user.email;
+  }
+
+  function showLogin() {
+    sessionStorage.removeItem("zk_session");
+    db = null;
+    $("appBox").classList.add("hidden");
+    $("loginBox").classList.remove("hidden");
+  }
+
+  function render(notes) {
+    const ul = $("list");
+    ul.replaceChildren();
+    for (const n of notes) {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.textContent = n.body;                       // textContent: no HTML injection
+      const del = document.createElement("button");
+      del.textContent = "✕";
+      del.onclick = () => run(() => db.table("notes").delete({ id: n.id }));
+      li.append(span, del);
+      ul.append(li);
+    }
+  }
+
+  async function refresh() {
+    try { render(await db.table("notes").select({ orderBy: "id" })); status(""); }
+    catch (e) {
+      if (e.status === 401) { showLogin(); status("Session expired, please log in again.", true); }
+      else status(e.message, true);
+    }
+  }
+
+  async function run(fn) { try { await fn(); await refresh(); } catch (e) { status(e.message, true); } }
+
+  async function enter(result) {
+    sessionStorage.setItem("zk_session", result.token);
+    db = app.withSession(result.token);
+    showApp(result.user);
+    await refresh();
+  }
+
+  async function auth(kind) {
+    try {
+      const email = $("email").value.trim(), pw = $("password").value;
+      await enter(await (kind === "signup" ? app.signup(email, pw) : app.login(email, pw)));
+      $("password").value = "";
+    } catch (e) { status(e.message, true); }
+  }
+
+  $("login").onclick = () => auth("login");
+  $("signup").onclick = () => auth("signup");
+  $("logout").onclick = async () => { try { await db.logout(); } catch (e) {} showLogin(); status(""); };
+  $("add").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = $("body").value.trim();
+    if (!body) return;
+    // No user_id here: the server fills it in with the signed-in user's id.
+    await run(() => db.table("notes").insert({ body: body }));
+    $("body").value = "";
+  };
+  $("save").onclick = () => {
+    localStorage.setItem("zk_url", $("url").value.trim());
+    localStorage.setItem("zk_appkey", $("appkey").value.trim());
+    start();
+  };
+
+  async function start() {
+    const url = localStorage.getItem("zk_url") || "http://localhost:7860";
+    const key = localStorage.getItem("zk_appkey") || "";
+    $("url").value = url; $("appkey").value = key;
+    if (!key) { $("cfg").open = true; status("Enter the server URL and the app key."); return; }
+    app = Zikriyon(url, key);
+    const saved = sessionStorage.getItem("zk_session");
+    if (saved) {
+      db = app.withSession(saved);
+      try { showApp((await db.me()).user); await refresh(); return; } catch (e) { showLogin(); }
+    }
+    status("");
+  }
+  start();
+</script>
+</body>
+</html>

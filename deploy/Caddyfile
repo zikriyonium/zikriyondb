@@ -1,0 +1,51 @@
+{
+    email founder@zeaipc.info
+    on_demand_tls {
+        # Caddy asks the relay before it requests a certificate for a name.
+        ask http://127.0.0.1:8080/__relay/tls-allowed
+    }
+}
+
+# Answers Let's Encrypt for the relay's own certificate (native TLS port 7861).
+http://relay.zeaipc.in {
+    root * /var/www/acme
+    file_server
+}
+
+# The tunnel over HTTPS: devices connect to relay.zeaipc.in:443.
+relay.zeaipc.in {
+    handle /zikriyon-tunnel {
+        reverse_proxy 127.0.0.1:7861
+    }
+    handle /v1/cloud/* {
+        reverse_proxy 127.0.0.1:8090
+    }
+    handle {
+        respond "ZikriyonDB relay" 200
+    }
+}
+
+# Product site.
+zikriyondb.zeaipc.in {
+    root * /var/www/zikriyondb
+    encode zstd gzip
+    file_server
+}
+
+# Control plane: the relay's tunnel API, reachable only through this proxy.
+# The relay itself binds 127.0.0.1:8081, so it is never exposed directly.
+api.zikriyondb.zeaipc.in {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8081
+}
+
+# Every device: https://<name>.phone.zeaipc.in.net
+https:// {
+    tls {
+        on_demand
+    }
+    # Internal relay endpoints must never be reachable from the internet.
+    @internal path /__relay/*
+    respond @internal 404
+    reverse_proxy 127.0.0.1:8080
+}

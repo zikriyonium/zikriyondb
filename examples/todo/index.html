@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zikriyon Todo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6f8; margin: 0; }
+    main { max-width: 480px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.4rem; }
+    details { background: #fff; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; }
+    details input { width: 100%; box-sizing: border-box; margin: 4px 0 8px; padding: 8px; }
+    form#add { display: flex; gap: 8px; margin-bottom: 12px; }
+    form#add input { flex: 1; padding: 10px; border: 1px solid #ccd; border-radius: 8px; }
+    button { padding: 8px 12px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { background: #fff; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; }
+    li span { flex: 1; word-break: break-word; }
+    li button { background: #ef4444; padding: 4px 9px; }
+    .done { text-decoration: line-through; color: #889; }
+    #msg { min-height: 1.2em; font-size: .9rem; }
+    #msg.err { color: #b91c1c; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Zikriyon Todo</h1>
+
+  <details id="cfg">
+    <summary>Server settings</summary>
+    <label>Server URL <input id="url" value="http://localhost:7860"></label>
+    <label>API key <input id="key" type="password" placeholder="zk_pub_..."></label>
+    <button id="save" type="button">Save</button>
+  </details>
+
+  <form id="add">
+    <input id="title" placeholder="What needs doing?" required maxlength="200">
+    <button>Add</button>
+  </form>
+
+  <ul id="list"></ul>
+  <p id="msg"></p>
+</main>
+
+<script src="../../clients/js/zikriyon.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let db = null;
+
+  function status(text, isError) {
+    $("msg").textContent = text || "";
+    $("msg").className = isError ? "err" : "";
+  }
+
+  function connect() {
+    const url = localStorage.getItem("zk_url") || "http://localhost:7860";
+    const key = localStorage.getItem("zk_key") || "";
+    $("url").value = url;
+    $("key").value = key;
+    if (!key) {
+      $("cfg").open = true;
+      status("Enter your API key to start.");
+      return false;
+    }
+    db = Zikriyon(url, key);
+    return true;
+  }
+
+  function render(todos) {
+    const ul = $("list");
+    ul.replaceChildren();
+    for (const t of todos) {
+      const li = document.createElement("li");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !!t.done;
+      cb.onchange = () => run(() => db.table("todos").update({ id: t.id }, { done: cb.checked }));
+      const label = document.createElement("span");
+      label.textContent = t.title;          // textContent: no HTML injection
+      if (t.done) label.className = "done";
+      const del = document.createElement("button");
+      del.textContent = "✕";
+      del.onclick = () => run(() => db.table("todos").delete({ id: t.id }));
+      li.append(cb, label, del);
+      ul.append(li);
+    }
+  }
+
+  async function refresh() {
+    try {
+      render(await db.table("todos").select({ orderBy: "id" }));
+      status("");
+    } catch (e) {
+      status(e.message, true);
+    }
+  }
+
+  async function run(fn) {
+    try { await fn(); await refresh(); } catch (e) { status(e.message, true); }
+  }
+
+  $("add").onsubmit = async (e) => {
+    e.preventDefault();
+    const title = $("title").value.trim();
+    if (!title || !db) return;
+    await run(() => db.table("todos").insert({ title: title, done: false }));
+    $("title").value = "";
+  };
+
+  $("save").onclick = () => {
+    localStorage.setItem("zk_url", $("url").value.trim());
+    localStorage.setItem("zk_key", $("key").value.trim());
+    if (connect()) refresh();
+  };
+
+  if (connect()) refresh();
+</script>
+</body>
+</html>

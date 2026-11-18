@@ -1,0 +1,49 @@
+# ============================================================
+# ZikriyonDB Multi-arch Dockerfile (AMD64 + ARM64)
+# ============================================================
+
+# Stage 1: Build
+FROM rust:1-bookworm AS build
+WORKDIR /src
+
+# Install musl-tools for static linking
+RUN apt-get update && apt-get install -y musl-tools
+
+# Copy source
+COPY . .
+
+# Build for the current platform (BuildKit automatically picks target)
+RUN cargo build --release --locked -p zdb-server
+
+# Strip binary (reduce size)
+RUN strip --strip-all target/release/zikriyon
+
+# ============================================================
+
+# Stage 2: Runtime (minimal image)
+FROM debian:bookworm-slim
+
+# Install ca-certificates for HTTPS tunnel
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN useradd --system --create-home --home-dir /data zikriyon
+
+# Copy the static binary
+COPY --from=build /src/target/release/zikriyon /usr/local/bin/zikriyon
+
+# Copy license files
+# COPY --from=build /src/LICENSE /src/NOTICE /usr/share/doc/zikriyon/ 2>/dev/null || true
+
+# Switch to non-root
+USER zikriyon
+WORKDIR /data
+VOLUME /data
+
+# Expose API port
+EXPOSE 7860
+
+ENTRYPOINT ["zikriyon"]
+CMD ["serve", "--config", "/data/zikriyon.json"]

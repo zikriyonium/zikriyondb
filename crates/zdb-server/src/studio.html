@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ZikriyonDB Studio</title>
+<style nonce="__NONCE__">
+:root{--bg:#f5f7fb;--panel:#fff;--text:#1b2433;--muted:#5b6678;--line:#dfe5ee;--accent:#2563eb;--chg:#fff3bf;--new:#e3f7e8;--del:#fde4e4;--sel:#dbe8ff;--danger:#dc2626}
+@media (prefers-color-scheme:dark){:root{--bg:#0e131b;--panel:#161d29;--text:#e8edf5;--muted:#9aa6b8;--line:#263044;--accent:#3b82f6;--chg:#4a4318;--new:#173a24;--del:#4a1f1f;--sel:#1e3a66}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--danger)}button:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace}
+#app{height:100%;display:flex;flex-direction:column}
+.top{display:flex;gap:12px;align-items:center;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top h1{font-size:16px;margin:0}.grow{flex:1}
+.chip{font-size:12px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.main{flex:1;display:flex;min-height:0}
+.side{width:220px;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:8px}
+.side button.item{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side button.item.on{background:var(--sel);font-weight:600}
+.side hr{border:0;border-top:1px solid var(--line);margin:8px 0}
+.work{flex:1;display:flex;flex-direction:column;min-width:0}
+.bar,.foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--panel)}
+.bar{border-bottom:1px solid var(--line)}.foot{border-top:1px solid var(--line)}
+.gridwrap{flex:1;overflow:auto;outline:none}
+table.g{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.g th,.g td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 8px;height:30px;max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--panel)}
+.g th{position:sticky;top:0;z-index:2;background:var(--bg);text-align:left;cursor:pointer;user-select:none}
+.g th small{color:var(--muted);font-weight:400;margin-left:6px}
+.g td.rn,.g th.rn{position:sticky;left:0;z-index:1;text-align:right;color:var(--muted);background:var(--bg);cursor:default;min-width:44px}
+.g th.rn{z-index:3}
+.g td.sel{outline:2px solid var(--accent);outline-offset:-2px;background:var(--sel)}
+.g td.chg{background:var(--chg)}.g tr.new td{background:var(--new)}
+.g tr.del td{background:var(--del);text-decoration:line-through;color:var(--muted)}
+.g td.num{text-align:right}.null{color:var(--muted);font-style:italic}
+.g td input.ed{width:100%;height:28px;border:0;outline:0;background:transparent;padding:0}
+.pane{padding:16px;overflow:auto;flex:1}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:780px;width:100%;max-height:90vh;overflow:auto;padding:16px}
+.modal h2{margin:0 0 10px;font-size:17px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}.end{justify-content:flex-end}
+.muted{color:var(--muted)}.err{color:var(--danger);white-space:pre-wrap}
+pre.sql{background:var(--bg);padding:8px;border-radius:8px;overflow:auto;margin:6px 0}
+table.s{border-collapse:collapse;width:100%}.s th,.s td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:99;max-width:90vw}
+#toast.on{opacity:1}#toast.bad{background:var(--danger)}
+.login{max-width:380px;margin:12vh auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+.login input[type=password]{width:100%}
+@media (max-width:700px){.side{width:140px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script nonce="__NONCE__">
+'use strict';
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const TYPES = ['INT', 'REAL', 'TEXT', 'BOOL', 'DATETIME', 'JSON', 'BLOB'];
+const LABEL = { INT: 'Whole number', REAL: 'Decimal', TEXT: 'Text', BOOL: 'Yes/No', DATETIME: 'Date & time', JSON: 'JSON', BLOB: 'File' };
+const $ = (s, r = document) => r.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const fresh = () => ({ edit: new Map(), ins: [], del: new Set() });
+const S = { key: '', health: {}, admin: false, tables: [], view: 'grid', t: null, schema: null, indexes: [],
+  page: 0, size: 100, sort: null, filters: [], search: '', cols: [], rows: [], total: null,
+  sel: { r: 0, c: 0 }, pend: fresh(), editing: null };
+const has = f => (S.health.features || []).includes(f);
+const dirty = () => S.pend.edit.size + S.pend.ins.length + S.pend.del.size;
+
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'style') Object.assign(e.style, v);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (['value', 'checked', 'disabled', 'selected', 'readOnly'].includes(k)) e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+const btn = (text, fn, cls) => h('button', { text, onclick: fn, class: cls || '' });
+let toastTimer;
+function toast(msg, bad) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'on' + (bad ? ' bad' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, bad ? 6000 : 2500);
+}
+function ident(n) { if (!IDENT.test(n)) throw new Error('Invalid name "' + n + '" (letters, digits and _ only; not starting with a digit)'); return n; }
+const normType = t => { t = String(t || 'TEXT').toUpperCase(); return t === 'INTEGER' ? 'INT' : t === 'BOOLEAN' ? 'BOOL' : t; };
+const nameOf = c => (typeof c === 'string' ? c : c.name);
+const colType = n => normType(((S.schema && S.schema.columns.find(c => c.name === n)) || {}).type);
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: { Authorization: 'Bearer ' + S.key, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text(); let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { /* not JSON */ }
+  if (!res.ok) {
+    const e = data && data.error; const err = new Error(e ? e.message : 'HTTP ' + res.status);
+    err.code = e ? e.code : 'http'; err.status = res.status; err.index = e ? e.statement_index : undefined; throw err;
+  }
+  return data;
+}
+const sql = (s, p = []) => api('POST', '/v1/query', { sql: s, params: p });
+const mount = n => $('#app').replaceChildren(n);
+
+// ---- values -----------------------------------------------------------------
+const isBlob = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 1 && typeof v.$blob === 'string';
+const blobSize = v => Math.floor(v.$blob.length * 3 / 4) - (v.$blob.endsWith('==') ? 2 : v.$blob.endsWith('=') ? 1 : 0);
+function fmtDate(us, sep = ' ') {
+  const d = new Date(us / 1000); if (isNaN(d)) return String(us);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + sep + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+}
+function display(v, type) {
+  if (v === undefined) return h('span', { class: 'null', text: 'default' });
+  if (v === null) return h('span', { class: 'null', text: 'NULL' });
+  if (isBlob(v)) return 'blob · ' + blobSize(v) + ' B';
+  if (type === 'BOOL') return v ? '☑ true' : '☐ false';
+  if (type === 'DATETIME' && typeof v === 'number') return fmtDate(v);
+  return typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+function editString(v, type) {
+  if (v == null) return '';
+  if (type === 'DATETIME' && typeof v === 'number') return fmtDate(v, 'T');
+  return typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+function parseInput(text, type) {
+  if (type === 'TEXT') return { v: text };
+  const t = text.trim(); if (t === '') return { v: null };
+  switch (type) {
+    case 'INT': return /^-?\d+$/.test(t) && Number.isSafeInteger(Number(t)) ? { v: Number(t) } : { err: 'Enter a whole number' };
+    case 'REAL': { const n = Number(t); return Number.isFinite(n) ? { v: n } : { err: 'Enter a number' }; }
+    case 'BOOL': if (/^(true|yes|y|1|☑)$/i.test(t)) return { v: true }; if (/^(false|no|n|0|☐)$/i.test(t)) return { v: false }; return { err: 'Enter yes or no' };
+    case 'DATETIME': { const ms = Date.parse(t.replace(' ', 'T')); return Number.isNaN(ms) ? { err: 'Enter a date like 2026-11-16 10:30' } : { v: ms * 1000 }; }
+    case 'JSON': try { return { v: JSON.parse(t) }; } catch (e) { return { err: 'Not valid JSON' }; }
+    default: return { err: 'This type cannot be edited here' };
+  }
+}
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// ---- login ------------------------------------------------------------------
+function viewLogin(msg) {
+  const key = h('input', { type: 'password', placeholder: 'API key (zk_sec_…)', autocomplete: 'off', 'aria-label': 'API key' });
+  const rem = h('input', { type: 'checkbox' });
+  const go = async () => {
+    S.key = key.value.trim(); if (!S.key) return;
+    try { await connect(); (rem.checked ? localStorage : sessionStorage).setItem('zk_key', S.key); }
+    catch (e) { viewLogin(e.status === 401 ? 'That key was not accepted.' : e.message); }
+  };
+  key.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  mount(h('div', { class: 'login' }, h('h1', { text: 'ZikriyonDB Studio' }),
+    h('p', { class: 'muted', text: 'Sign in with an API key. An admin key (zk_sec_…) can also design tables.' }),
+    key, h('label', { class: 'row' }, rem, ' Remember on this browser'),
+    h('div', { class: 'row' }, btn('Connect', go, 'primary')), msg ? h('p', { class: 'err', text: msg }) : null));
+  key.focus();
+}
+async function connect() {
+  S.health = await fetch('/v1/health').then(r => r.json()).catch(() => ({}));
+  await refreshTables();
+  S.admin = await api('GET', '/v1/admin/indexes').then(() => true, () => false);
+  viewApp();
+  if (S.tables.length) await openTable(S.tables[0]);
+}
+function logout() { sessionStorage.removeItem('zk_key'); localStorage.removeItem('zk_key'); S.key = ''; viewLogin(); }
+async function refreshTables() { S.tables = (await api('GET', '/v1/tables')).tables.filter(n => !n.startsWith('_zk_')); }
+
+// ---- frame ------------------------------------------------------------------
+function viewApp() {
+  mount(h('div', { style: { display: 'contents' } },
+    h('div', { class: 'top' }, h('h1', { text: 'ZikriyonDB Studio' }),
+      h('span', { class: 'chip', text: 'v' + (S.health.version || '?') }),
+      h('span', { class: 'chip', text: S.admin ? 'admin' : 'limited key' }), h('span', { class: 'grow' }), btn('Sign out', logout)),
+    h('div', { class: 'main' }, h('div', { class: 'side', id: 'side' }), h('div', { class: 'work', id: 'work' }))));
+  renderSide();
+}
+function renderSide() {
+  const side = $('#side'); side.replaceChildren();
+  S.tables.forEach(n => side.append(h('button', { class: 'item' + (S.view === 'grid' && n === S.t ? ' on' : ''), text: n, onclick: () => openTable(n) })));
+  if (!S.tables.length) side.append(h('p', { class: 'muted', text: 'No tables yet.' }));
+  side.append(h('hr'));
+  if (S.admin) side.append(btn('＋ New table', openNewTable, 'primary'));
+  side.append(h('button', { class: 'item' + (S.view === 'sql' ? ' on' : ''), text: 'SQL', onclick: () => { S.view = 'sql'; renderSide(); viewSql(); } }));
+  if (S.admin) side.append(h('button', { class: 'item' + (S.view === 'backups' ? ' on' : ''), text: 'Backups & health', onclick: () => { S.view = 'backups'; renderSide(); viewBackups(); } }));
+}
+async function openTable(name) {
+  if (dirty() && !confirm('Discard your unsaved changes?')) return;
+  try {
+    S.view = 'grid'; S.t = name; S.pend = fresh(); S.editing = null; S.page = 0; S.sort = null; S.filters = []; S.search = ''; S.sel = { r: 0, c: 0 }; S.total = null;
+    S.schema = await api('GET', '/v1/tables/' + ident(name));
+    S.indexes = S.admin && has('admin_indexes') ? (await api('GET', '/v1/admin/indexes')).indexes.filter(i => i.table === name) : [];
+    renderSide(); buildWork(); await load();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---- grid -------------------------------------------------------------------
+function buildWork() {
+  const w = $('#work'); w.replaceChildren();
+  const search = h('input', { type: 'search', placeholder: 'Search text…', value: S.search, 'aria-label': 'Search' });
+  let timer; search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { S.search = search.value; S.page = 0; load(); }, 350); });
+  S.filterBtn = btn('Filter', openFilter);
+  w.append(h('div', { class: 'bar' }, search, S.filterBtn, btn('＋ Row', addRow), btn('Delete row', delRow), btn('Set NULL', setNull),
+    btn('Import', openImport), btn('Export CSV', () => exportData('csv')), btn('Export JSON', () => exportData('json')), btn('Design', openDesign)),
+    h('div', { id: 'gw', class: 'gridwrap', tabindex: '0', role: 'grid', 'aria-label': S.t }), h('div', { id: 'foot', class: 'foot' }));
+  $('#gw').addEventListener('keydown', gridKey);
+  $('#gw').addEventListener('click', e => { const td = e.target.closest('td[data-c]'); if (td) { S.sel = { r: +td.dataset.r, c: +td.dataset.c }; renderGrid(); } });
+  $('#gw').addEventListener('dblclick', e => { const td = e.target.closest('td[data-c]'); if (td) startEdit(+td.dataset.r, +td.dataset.c); });
+}
+function buildWhere() {
+  const parts = [], params = [];
+  for (const f of S.filters) {
+    const col = ident(f.col), type = colType(f.col);
+    if (f.op === 'empty') { parts.push(type === 'TEXT' ? `(${col} IS NULL OR ${col} = '')` : `${col} IS NULL`); continue; }
+    if (f.op === 'filled') { parts.push(type === 'TEXT' ? `(${col} IS NOT NULL AND ${col} != '')` : `${col} IS NOT NULL`); continue; }
+    if (['has', 'starts', 'ends'].includes(f.op)) { params.push(f.op === 'has' ? '%' + f.val + '%' : f.op === 'starts' ? f.val + '%' : '%' + f.val); parts.push(`${col} LIKE ?`); continue; }
+    const p = parseInput(f.val, type); if (p.err) throw new Error(f.col + ': ' + p.err);
+    params.push(p.v); parts.push(`${col} ${{ is: '=', not: '!=', gt: '>', lt: '<', ge: '>=', le: '<=' }[f.op]} ?`);
+  }
+  const q = S.search.trim();
+  if (q) {
+    const cols = S.schema.columns.filter(c => normType(c.type) === 'TEXT').map(c => ident(c.name));
+    if (cols.length) { parts.push('(' + cols.map(c => `${c} LIKE ?`).join(' OR ') + ')'); cols.forEach(() => params.push('%' + q + '%')); }
+  }
+  return { sql: parts.length ? ' WHERE ' + parts.join(' AND ') : '', params };
+}
+function buildOrder() {
+  if (S.sort) return ` ORDER BY ${ident(S.sort.col)} ${S.sort.dir}`;
+  const pk = S.schema.primary_key || []; return pk.length ? ' ORDER BY ' + pk.map(ident).join(', ') : '';
+}
+async function load() {
+  try {
+    const w = buildWhere(), t = ident(S.schema.name);
+    const d = await sql(`SELECT * FROM ${t}${w.sql}${buildOrder()} LIMIT ? OFFSET ?`, [...w.params, S.size, S.page * S.size]);
+    S.cols = d.columns.map(nameOf); S.rows = d.rows; S.pend = fresh(); S.editing = null; S.total = null;
+    S.sel.r = Math.min(S.sel.r, Math.max(0, S.rows.length - 1));
+    sql(`SELECT COUNT(*) FROM ${t}${w.sql}`, w.params).then(r => { S.total = r.rows[0][0]; updateFoot(); }).catch(() => {});
+    renderGrid(); updateFoot();
+  } catch (e) { toast(e.message, true); }
+}
+const nBase = () => S.rows.length;
+const nRows = () => S.rows.length + S.pend.ins.length;
+const pkNames = () => S.schema.primary_key || [];
+const canEditRow = r => r >= nBase() || pkNames().length > 0;
+const canEdit = (r, c) => canEditRow(r) && colType(S.cols[c]) !== 'BLOB';
+function cellValue(r, c) {
+  const n = S.cols[c];
+  if (r < nBase()) { const e = S.pend.edit.get(r); return e && n in e ? e[n] : S.rows[r][c]; }
+  const row = S.pend.ins[r - nBase()]; return n in row ? row[n] : undefined;
+}
+function setCell(r, c, v) {
+  const n = S.cols[c];
+  if (r < nBase()) {
+    let e = S.pend.edit.get(r); if (!e) S.pend.edit.set(r, e = {});
+    if (sameJson(v, S.rows[r][c])) delete e[n]; else e[n] = v;
+    if (!Object.keys(e).length) S.pend.edit.delete(r);
+  } else S.pend.ins[r - nBase()][n] = v;
+}
+function renderGrid() {
+  const gw = $('#gw'); if (!gw) return;
+  const ro = !pkNames().length;
+  const head = h('tr', {}, h('th', { class: 'rn', text: '#' }), S.cols.map(n => h('th', { onclick: () => {
+      S.sort = S.sort && S.sort.col === n ? (S.sort.dir === 'ASC' ? { col: n, dir: 'DESC' } : null) : { col: n, dir: 'ASC' }; S.page = 0; load(); } },
+    n, h('small', { text: colType(n) + (S.sort && S.sort.col === n ? (S.sort.dir === 'ASC' ? ' ▲' : ' ▼') : '') }))));
+  const body = [];
+  for (let r = 0; r < nRows(); r++) {
+    const isNew = r >= nBase();
+    const tr = h('tr', { class: isNew ? 'new' : S.pend.del.has(r) ? 'del' : '' }, h('td', { class: 'rn', text: isNew ? '＋' : String(S.page * S.size + r + 1) }));
+    S.cols.forEach((n, c) => {
+      const type = colType(n), v = cellValue(r, c);
+      const td = h('td', { 'data-r': r, 'data-c': c, role: 'gridcell', class: (S.sel.r === r && S.sel.c === c ? 'sel ' : '') + (typeof v === 'number' && type !== 'DATETIME' ? 'num ' : '') +
+        (!isNew && S.pend.edit.get(r) && n in S.pend.edit.get(r) ? 'chg' : '') });
+      if (S.editing && S.editing.r === r && S.editing.c === c) {
+        const inp = h('input', { class: 'ed', value: S.editing.initial != null ? S.editing.initial : editString(v, type), 'aria-label': n });
+        inp.addEventListener('keydown', e => {
+          e.stopPropagation();
+          if (e.key === 'Enter') { e.preventDefault(); commit(inp.value); moveSel(1, 0); }
+          else if (e.key === 'Tab') { e.preventDefault(); commit(inp.value); moveSel(0, e.shiftKey ? -1 : 1); }
+          else if (e.key === 'Escape') { e.preventDefault(); S.editing = null; renderGrid(); $('#gw').focus(); }
+        });
+        inp.addEventListener('blur', () => { if (S.editing) commit(inp.value); });
+        td.append(inp); setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 0);
+      } else td.append(display(v, type));
+      tr.append(td);
+    });
+    body.push(tr);
+  }
+  const wrap = [h('table', { class: 'g' }, h('thead', {}, head), h('tbody', {}, body))];
+  if (ro) wrap.unshift(h('p', { class: 'muted pane', text: 'This table has no primary key, so existing rows are read-only. You can still add rows.' }));
+  if (!S.rows.length && !S.pend.ins.length) wrap.push(h('p', { class: 'muted pane', text: 'No rows. Click “＋ Row” to add one, or Import a CSV file.' }));
+  gw.replaceChildren(...wrap);
+  const sel = $('td.sel', gw); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  S.filterBtn.textContent = S.filters.length ? 'Filter (' + S.filters.length + ')' : 'Filter';
+}
+function updateFoot() {
+  const f = $('#foot'); if (!f) return;
+  const from = S.rows.length ? S.page * S.size + 1 : 0, to = S.page * S.size + S.rows.length;
+  const size = h('select', { 'aria-label': 'Rows per page', onchange: e => { S.size = +e.target.value; S.page = 0; load(); } },
+    [50, 100, 200, 500].map(n => h('option', { value: n, text: n + ' / page', selected: n === S.size })));
+  const n = dirty();
+  f.replaceChildren(btn('◀', () => { if (S.page > 0) { S.page--; load(); } }, ''), h('span', { text: from + '–' + to + (S.total != null ? ' of ' + S.total : '') }),
+    btn('▶', () => { if (S.total == null || to < S.total) { S.page++; load(); } }, ''), size, h('span', { class: 'grow' }),
+    n ? h('span', { class: 'chip', text: n + ' unsaved' }) : null,
+    btn('Discard', () => { S.pend = fresh(); S.editing = null; renderGrid(); updateFoot(); }), btn('Save (Ctrl+S)', savePending, 'primary'));
+  f.querySelectorAll('button').forEach(b => { if (b.textContent.startsWith('Discard') || b.textContent.startsWith('Save')) b.disabled = !n; });
+  f.firstChild.disabled = S.page === 0;
+}
+function moveSel(dr, dc) {
+  S.sel = { r: Math.max(0, Math.min(nRows() - 1, S.sel.r + dr)), c: Math.max(0, Math.min(S.cols.length - 1, S.sel.c + dc)) };
+  renderGrid(); updateFoot(); if (!S.editing) $('#gw').focus({ preventScroll: true });
+}
+function startEdit(r, c, initial) {
+  if (!canEdit(r, c)) { toast('This cell cannot be edited', true); return; }
+  if (colType(S.cols[c]) === 'BOOL') { setCell(r, c, cellValue(r, c) !== true); renderGrid(); updateFoot(); return; }
+  S.sel = { r, c }; S.editing = { r, c, initial }; renderGrid();
+}
+function commit(text) {
+  const { r, c } = S.editing; S.editing = null;
+  const p = parseInput(text, colType(S.cols[c]));
+  if (p.err) toast(p.err, true); else setCell(r, c, p.v);
+  renderGrid(); updateFoot();
+}
+function gridKey(e) {
+  if (S.editing || !nRows()) { if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); savePending(); } return; }
+  const k = e.key;
+  if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); savePending(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'c') { navigator.clipboard && navigator.clipboard.writeText(editString(cellValue(S.sel.r, S.sel.c), colType(S.cols[S.sel.c]))); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'v') { e.preventDefault(); navigator.clipboard && navigator.clipboard.readText().then(t => { const p = parseInput(t.replace(/[\r\n]+$/, ''), colType(S.cols[S.sel.c])); if (p.err) toast(p.err, true); else if (canEdit(S.sel.r, S.sel.c)) { setCell(S.sel.r, S.sel.c, p.v); renderGrid(); updateFoot(); } }); }
+  else if (k === 'ArrowDown') { e.preventDefault(); moveSel(1, 0); } else if (k === 'ArrowUp') { e.preventDefault(); moveSel(-1, 0); }
+  else if (k === 'ArrowRight') { e.preventDefault(); moveSel(0, 1); } else if (k === 'ArrowLeft') { e.preventDefault(); moveSel(0, -1); }
+  else if (k === 'Tab') { e.preventDefault(); moveSel(0, e.shiftKey ? -1 : 1); }
+  else if (k === 'Enter' || k === 'F2') { e.preventDefault(); startEdit(S.sel.r, S.sel.c); }
+  else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); setNull(); }
+  else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); startEdit(S.sel.r, S.sel.c, k); }
+}
+function setNull() {
+  const { r, c } = S.sel; if (!canEdit(r, c)) return;
+  const col = S.schema.columns.find(x => x.name === S.cols[c]);
+  if (col && col.nullable === false) { toast(S.cols[c] + ' is required, so it cannot be empty', true); return; }
+  setCell(r, c, null); renderGrid(); updateFoot();
+}
+function addRow() {
+  S.pend.ins.push({}); S.sel = { r: nRows() - 1, c: Math.max(0, S.cols.findIndex(n => !isAuto(n))) }; renderGrid(); updateFoot();
+  startEdit(S.sel.r, S.sel.c);
+}
+function delRow() {
+  const r = S.sel.r; if (r >= nRows()) return;
+  if (r >= nBase()) S.pend.ins.splice(r - nBase(), 1);
+  else if (!pkNames().length) { toast('Rows of a table without a primary key cannot be deleted', true); return; }
+  else if (S.pend.del.has(r)) S.pend.del.delete(r); else S.pend.del.add(r);
+  S.sel.r = Math.min(S.sel.r, Math.max(0, nRows() - 1)); renderGrid(); updateFoot();
+}
+const isAuto = n => { const c = S.schema.columns.find(x => x.name === n); return !!(c && (c.auto_increment || c.default_now)); };
+function pkVals(r) { return pkNames().map(n => S.rows[r][S.cols.indexOf(n)]); }
+function buildBatch() {
+  const t = ident(S.schema.name), pk = pkNames().map(ident), st = [];
+  for (const [r, cols] of S.pend.edit) {
+    if (S.pend.del.has(r)) continue; const names = Object.keys(cols).map(ident); if (!names.length) continue;
+    st.push({ sql: `UPDATE ${t} SET ${names.map(n => n + ' = ?').join(', ')} WHERE ${pk.map(k => k + ' = ?').join(' AND ')}`, params: [...names.map(n => cols[n]), ...pkVals(r)] });
+  }
+  for (const row of S.pend.ins) {
+    let names = Object.keys(row).filter(n => row[n] !== undefined).map(ident); const vals = names.map(n => row[n]);
+    if (!names.length) { const a = S.schema.columns.find(c => c.auto_increment); if (!a) throw new Error('Fill in at least one cell of the new row'); names = [a.name]; vals.push(null); }
+    st.push({ sql: `INSERT INTO ${t} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`, params: vals });
+  }
+  for (const r of S.pend.del) if (r < nBase()) st.push({ sql: `DELETE FROM ${t} WHERE ${pk.map(k => k + ' = ?').join(' AND ')}`, params: pkVals(r) });
+  return st;
+}
+async function savePending() {
+  try {
+    const st = buildBatch(); if (!st.length) { toast('Nothing to save'); return; }
+    await api('POST', '/v1/batch', { statements: st }); toast('Saved ' + st.length + ' change(s)'); await load();
+  } catch (e) { toast((e.index !== undefined ? 'Change ' + (e.index + 1) + ' failed: ' : '') + e.message, true); }
+}
+
+// ---- modals -----------------------------------------------------------------
+function modal(title, body, actions) {
+  const bg = h('div', { class: 'modal-bg' }); const close = () => { bg.remove(); if ($('#gw')) $('#gw').focus(); };
+  bg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  bg.append(h('div', { class: 'modal', role: 'dialog', 'aria-label': title }, h('h2', { text: title }), body,
+    h('div', { class: 'row end' }, ...(actions ? actions(close) : []), btn('Close', close))));
+  document.body.append(bg); const f = $('input,select,textarea', bg); if (f) f.focus(); return close;
+}
+function simpleTable(cols, rows) {
+  return h('div', { class: 'gridwrap' }, h('table', { class: 's' }, h('thead', {}, h('tr', {}, cols.map(c => h('th', { text: c })))),
+    h('tbody', {}, rows.map(r => h('tr', {}, r.map(v => h('td', {}, v === null ? h('span', { class: 'null', text: 'NULL' }) : typeof v === 'object' ? JSON.stringify(v) : String(v))))))));
+}
+function openFilter() {
+  const list = S.filters.map(f => ({ ...f })); const box = h('div');
+  const draw = () => {
+    box.replaceChildren(...list.map((f, i) => {
+      const col = h('select', { onchange: e => { f.col = e.target.value; f.op = 'is'; draw(); } }, S.schema.columns.map(c => h('option', { value: c.name, text: c.name, selected: c.name === f.col })));
+      const text = colType(f.col) === 'TEXT';
+      const ops = [['is', 'is'], ['not', 'is not'], ...(text ? [['has', 'contains'], ['starts', 'starts with'], ['ends', 'ends with']] : []), ['gt', '>'], ['lt', '<'], ['ge', '≥'], ['le', '≤'], ['empty', 'is empty'], ['filled', 'is not empty']];
+      const op = h('select', { onchange: e => { f.op = e.target.value; draw(); } }, ops.map(([v, l]) => h('option', { value: v, text: l, selected: v === f.op })));
+      const val = h('input', { value: f.val || '', placeholder: 'value', disabled: f.op === 'empty' || f.op === 'filled', oninput: e => { f.val = e.target.value; } });
+      return h('div', { class: 'row' }, col, op, val, btn('✕', () => { list.splice(i, 1); draw(); }));
+    }), h('div', { class: 'row' }, btn('＋ Add condition', () => { list.push({ col: S.schema.columns[0].name, op: 'is', val: '' }); draw(); })),
+      h('p', { class: 'muted', text: 'All conditions must match.' }));
+  };
+  draw();
+  modal('Filter rows', box, close => [btn('Clear', () => { S.filters = []; S.page = 0; close(); load(); }),
+    btn('Apply', () => { S.filters = list; S.page = 0; close(); load(); }, 'primary')]);
+}
+function genCreate(d) {
+  const cols = []; if (d.autoId) cols.push('id INT PRIMARY KEY AUTOINCREMENT');
+  const seen = new Set(d.autoId ? ['id'] : []);
+  for (const c of d.cols) {
+    if (!c.name.trim()) continue; const n = ident(c.name.trim()); if (seen.has(n)) throw new Error('Column "' + n + '" is listed twice'); seen.add(n);
+    let s = n + ' ' + c.type + (c.required ? ' NOT NULL' : '') + (c.unique ? ' UNIQUE' : '');
+    const dv = c.def.trim();
+    if (dv) {
+      if (c.type === 'INT' && /^-?\d+$/.test(dv)) s += ' DEFAULT ' + dv; else if (c.type === 'REAL' && Number.isFinite(Number(dv))) s += ' DEFAULT ' + Number(dv);
+      else if (c.type === 'BOOL' && /^(true|false)$/i.test(dv)) s += ' DEFAULT ' + dv.toUpperCase(); else if (c.type === 'TEXT') s += " DEFAULT '" + dv.replace(/'/g, "''") + "'";
+      else if (c.type === 'DATETIME' && dv.toLowerCase() === 'now') s += ' DEFAULT NOW()'; else throw new Error('Default for ' + n + ' is not valid for type ' + c.type);
+    }
+    cols.push(s);
+  }
+  if (!cols.length) throw new Error('Add at least one column');
+  return `CREATE TABLE ${ident(d.name.trim())} (${cols.join(', ')})`;
+}
+function openNewTable() {
+  const d = { name: '', autoId: true, cols: [{ name: '', type: 'TEXT', required: false, unique: false, def: '' }] }; const box = h('div'); const pre = h('pre', { class: 'sql' });
+  const draw = () => {
+    box.replaceChildren(h('div', { class: 'row' }, h('input', { placeholder: 'Table name (e.g. customers)', value: d.name, oninput: e => { d.name = e.target.value; show(); } })),
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: d.autoId, onchange: e => { d.autoId = e.target.checked; show(); } }), ' Add an automatic ID column (recommended)'),
+      ...d.cols.map((c, i) => h('div', { class: 'row' }, h('input', { placeholder: 'Column name', value: c.name, oninput: e => { c.name = e.target.value; show(); } }),
+        h('select', { onchange: e => { c.type = e.target.value; show(); } }, TYPES.map(t => h('option', { value: t, text: LABEL[t], selected: t === c.type }))),
+        h('label', {}, h('input', { type: 'checkbox', checked: c.required, onchange: e => { c.required = e.target.checked; show(); } }), ' required'),
+        h('label', {}, h('input', { type: 'checkbox', checked: c.unique, onchange: e => { c.unique = e.target.checked; show(); } }), ' unique'),
+        h('input', { placeholder: 'default', value: c.def, oninput: e => { c.def = e.target.value; show(); } }), btn('✕', () => { d.cols.splice(i, 1); draw(); }))),
+      h('div', { class: 'row' }, btn('＋ Add column', () => { d.cols.push({ name: '', type: 'TEXT', required: false, unique: false, def: '' }); draw(); })),
+      h('p', { class: 'muted', text: 'Default: a value, or “now” for Date & time columns. This is the SQL that will run:' }), pre);
+    show();
+  };
+  const show = () => { try { pre.textContent = genCreate(d); pre.classList.remove('err'); } catch (e) { pre.textContent = e.message; pre.classList.add('err'); } };
+  draw();
+  modal('New table', box, close => [btn('Create table', async () => {
+    try { const s = genCreate(d); await sql(s); close(); await refreshTables(); toast('Table created'); await openTable(d.name.trim()); } catch (e) { toast(e.message, true); }
+  }, 'primary')]);
+}
+async function alter(body) { await api('POST', '/v1/admin/alter', body); }
+function openDesign() {
+  const box = h('div'); const canAlter = S.admin && has('alter_table');
+  const draw = () => {
+    const cols = S.schema.columns;
+    box.replaceChildren(h('table', { class: 's' }, h('thead', {}, h('tr', {}, ['Column', 'Type', 'Required', 'Default', canAlter ? 'Actions' : ''].map(x => h('th', { text: x })))),
+      h('tbody', {}, cols.map(c => h('tr', {}, h('td', { text: c.name + (S.schema.primary_key.includes(c.name) ? '  🔑' : '') }), h('td', { text: normType(c.type) }), h('td', { text: c.nullable ? '' : 'yes' }),
+        h('td', { text: c.default == null ? (c.default_now ? 'now' : '') : String(c.default) }),
+        h('td', {}, canAlter ? [btn('Rename', async () => { const to = prompt('New name for ' + c.name, c.name); if (to && to !== c.name) { try { await alter({ table: S.t, op: 'rename_column', from: c.name, to }); await reopen(); } catch (e) { toast(e.message, true); } } }),
+          btn('Drop', async () => { if (confirm('Delete column ' + c.name + ' and all its data? This cannot be undone.')) { try { await alter({ table: S.t, op: 'drop_column', column: c.name }); await reopen(); } catch (e) { toast(e.message, true); } } }, 'danger')] : null))))));
+    if (canAlter) {
+      const nm = h('input', { placeholder: 'New column name' }), ty = h('select', {}, TYPES.map(t => h('option', { value: t, text: LABEL[t] })));
+      const rq = h('input', { type: 'checkbox' }), un = h('input', { type: 'checkbox' }), df = h('input', { placeholder: 'default' });
+      box.append(h('h3', { text: 'Add a column' }), h('div', { class: 'row' }, nm, ty, h('label', {}, rq, ' required'), h('label', {}, un, ' unique'), df,
+        btn('Add', async () => {
+          try {
+            const column = { name: nm.value.trim(), type: ty.value, required: rq.checked, unique: un.checked };
+            if (df.value.trim()) { const type = ty.value; if (type === 'DATETIME' && df.value.trim().toLowerCase() === 'now') column.default_now = true; else { const p = parseInput(df.value, type); if (p.err) throw new Error(p.err); column.default = p.v; } }
+            await alter({ table: S.t, op: 'add_column', column }); await reopen();
+          } catch (e) { toast(e.message, true); }
+        }, 'primary')));
+    }
+    if (S.admin) {
+      const sel = h('select', {}, cols.map(c => h('option', { value: c.name, text: c.name }))), uq = h('input', { type: 'checkbox' });
+      box.append(h('h3', { text: 'Search speed (indexes)' }),
+        S.indexes.length ? simpleTable(['Name', 'Columns', 'Unique', ''], S.indexes.map(i => [i.name, i.columns.join(', '), i.unique ? 'yes' : '', ''])) : h('p', { class: 'muted', text: 'No indexes.' }),
+        ...S.indexes.map(i => h('div', { class: 'row' }, h('span', { text: i.name }), btn('Drop', async () => { try { await sql('DROP INDEX ' + ident(i.name)); await reopen(); } catch (e) { toast(e.message, true); } }, 'danger'))),
+        h('div', { class: 'row' }, h('span', { text: 'Speed up searches on' }), sel, h('label', {}, uq, ' unique'),
+          btn('Create index', async () => { try { await sql(`CREATE ${uq.checked ? 'UNIQUE ' : ''}INDEX ${ident(S.t + '_' + sel.value + '_idx')} ON ${ident(S.t)} (${ident(sel.value)})`); await reopen(); } catch (e) { toast(e.message, true); } })));
+      box.append(h('h3', { text: 'Table' }), h('div', { class: 'row' },
+        canAlter ? btn('Rename table', async () => { const to = prompt('New table name', S.t); if (to && to !== S.t) { try { await alter({ table: S.t, op: 'rename_table', to }); close(); await refreshTables(); await openTable(to); } catch (e) { toast(e.message, true); } } }) : null,
+        btn('Drop table', async () => { if (prompt('Type the table name (' + S.t + ') to delete it and all its data:') === S.t) { try { await sql('DROP TABLE ' + ident(S.t)); close(); S.t = null; S.schema = null; await refreshTables(); renderSide(); $('#work').replaceChildren(h('p', { class: 'muted pane', text: 'Table deleted.' })); } catch (e) { toast(e.message, true); } } }, 'danger')),
+        !canAlter ? h('p', { class: 'muted', text: 'Changing columns needs the admin key and a server with alter support.' }) : null);
+    }
+  };
+  let close = () => {};
+  const reopen = async () => { const t = S.t; S.pend = fresh(); S.schema = await api('GET', '/v1/tables/' + ident(t)); S.indexes = S.admin && has('admin_indexes') ? (await api('GET', '/v1/admin/indexes')).indexes.filter(i => i.table === t) : []; buildWork(); await load(); draw(); };
+  draw(); close = modal('Design: ' + S.t, box);
+}
+
+// ---- CSV --------------------------------------------------------------------
+function parseCsv(text, d) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === d) { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = []; }
+    else f += c;
+  }
+  row.push(f); if (row.length > 1 || row[0] !== '') rows.push(row); return rows;
+}
+function guessDelim(text) { const c = { ',': 0, ';': 0, '\t': 0 }; for (const ch of text.split('\n', 1)[0]) if (ch in c) c[ch]++; return Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; }
+const csvQuote = s => /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+function csvCell(v, type) { if (v == null) return ''; if (isBlob(v)) return ''; if (type === 'DATETIME' && typeof v === 'number') return fmtDate(v); return typeof v === 'object' ? JSON.stringify(v) : String(v); }
+function download(text, mime, name) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: mime })), download: name }); document.body.append(a); a.click(); a.remove(); }
+async function exportData(kind) {
+  try {
+    const w = buildWhere(), out = []; let off = 0, cols = [];
+    for (;;) {
+      const d = await sql(`SELECT * FROM ${ident(S.schema.name)}${w.sql}${buildOrder()} LIMIT ? OFFSET ?`, [...w.params, 1000, off]);
+      cols = d.columns.map(nameOf); out.push(...d.rows); if (d.rows.length < 1000 || (off += 1000) >= 1000000) break;
+    }
+    if (kind === 'json') download(JSON.stringify(out.map(r => Object.fromEntries(cols.map((c, i) => [c, r[i]]))), null, 2), 'application/json', S.t + '.json');
+    else download('\ufeff' + [cols, ...out.map(r => r.map((v, i) => csvCell(v, colType(cols[i]))))].map(r => r.map(csvQuote).join(',')).join('\r\n'), 'text/csv', S.t + '.csv');
+    toast('Exported ' + out.length + ' rows');
+  } catch (e) { toast(e.message, true); }
+}
+function openImport() {
+  const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,text/csv' }), box = h('div', {}, file), status = h('p', { class: 'muted' });
+  let rows = null, maps = [], hdr = null; const names = S.schema.columns.map(c => c.name);
+  file.addEventListener('change', async () => {
+    const text = (await file.files[0].text()).replace(/^\ufeff/, ''); rows = parseCsv(text, guessDelim(text));
+    if (!rows.length) { toast('The file is empty', true); return; }
+    hdr = h('input', { type: 'checkbox', checked: true });
+    maps = rows[0].map((h0, i) => h('select', {}, h('option', { value: '', text: '(skip)' }), names.map(n => h('option', { value: n, text: n, selected: n.toLowerCase() === String(h0).trim().toLowerCase() }))));
+    box.replaceChildren(file, h('label', { class: 'row' }, hdr, ' First row contains column names'),
+      h('table', { class: 's' }, h('thead', {}, h('tr', {}, rows[0].map((x, i) => h('th', {}, h('div', { class: 'muted', text: 'file column ' + (i + 1) }), maps[i])))),
+        h('tbody', {}, rows.slice(0, 6).map(r => h('tr', {}, rows[0].map((_, i) => h('td', { text: r[i] == null ? '' : r[i] })))))),
+      h('p', { class: 'muted', text: rows.length + ' line(s) in the file. Empty cells are stored as NULL.' }), status);
+  });
+  modal('Import into ' + S.t, box, close => [btn('Import', async () => {
+    try {
+      if (!rows) { toast('Choose a file first', true); return; }
+      const used = maps.map((m, i) => [i, m.value]).filter(([, n]) => n); if (!used.length) throw new Error('Map at least one column');
+      const recs = [], errs = [];
+      for (let k = hdr.checked ? 1 : 0; k < rows.length && errs.length < 10; k++) {
+        const rec = [];
+        for (const [i, n] of used) { const raw = rows[k][i] == null ? '' : rows[k][i]; const p = raw === '' ? { v: null } : parseInput(raw, colType(n)); if (p.err) errs.push('Line ' + (k + 1) + ', ' + n + ': ' + p.err); else rec.push(p.v); }
+        recs.push(rec);
+      }
+      if (errs.length) throw new Error(errs.join('\n'));
+      const cn = used.map(([, n]) => ident(n)), per = Math.max(1, Math.floor(900 / cn.length)), st = [];
+      for (let i = 0; i < recs.length; i += per) { const ch = recs.slice(i, i + per); st.push({ sql: `INSERT INTO ${ident(S.t)} (${cn.join(', ')}) VALUES ` + ch.map(() => '(' + cn.map(() => '?').join(', ') + ')').join(', '), params: ch.flat() }); }
+      for (let i = 0; i < st.length; i += 40) { await api('POST', '/v1/batch', { statements: st.slice(i, i + 40) }); status.textContent = 'Imported ' + Math.min(recs.length, (i + 40) * per) + ' of ' + recs.length + ' rows…'; }
+      close(); toast('Imported ' + recs.length + ' rows'); await load();
+    } catch (e) { status.textContent = e.message; status.className = 'err'; }
+  }, 'primary')]);
+}
+
+// ---- SQL, backups -----------------------------------------------------------
+function viewSql() {
+  const w = $('#work'); w.replaceChildren();
+  const ta = h('textarea', { rows: 6, placeholder: 'SELECT * FROM my_table WHERE id = 1   (Ctrl+Enter to run; one statement at a time)', 'aria-label': 'SQL' });
+  ta.value = localStorage.getItem('zk_sql_last') || ''; const out = h('div', { class: 'pane' }); let hist = []; try { hist = JSON.parse(localStorage.getItem('zk_sql_hist') || '[]'); } catch (e) { hist = []; }
+  const histSel = h('select', { 'aria-label': 'History', onchange: e => { if (e.target.value) ta.value = e.target.value; } }, h('option', { value: '', text: 'History…' }), hist.map(x => h('option', { value: x, text: x.slice(0, 80) })));
+  const run = async () => {
+    const q = ta.value.trim(); if (!q) return;
+    try {
+      const t0 = performance.now(), d = await sql(q), ms = Math.round(performance.now() - t0);
+      localStorage.setItem('zk_sql_last', q); hist = [q, ...hist.filter(x => x !== q)].slice(0, 30); localStorage.setItem('zk_sql_hist', JSON.stringify(hist));
+      const info = h('p', { class: 'muted', text: d.rows.length ? d.rows.length + ' row(s) · ' + ms + ' ms' : (d.rows_affected || 0) + ' row(s) affected' + (d.last_insert_id != null ? ' · last id ' + d.last_insert_id : '') + ' · ' + ms + ' ms' });
+      out.replaceChildren(info, d.rows.length ? simpleTable(d.columns.map(nameOf), d.rows) : null);
+      if (/^\s*(create|drop|alter)\b/i.test(q)) { await refreshTables(); renderSide(); }
+    } catch (e) { out.replaceChildren(h('p', { class: 'err', text: e.message })); }
+  };
+  ta.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } });
+  w.append(h('div', { class: 'pane' }, ta, h('div', { class: 'row' }, btn('Run', run, 'primary'), histSel)), out); ta.focus();
+}
+async function viewBackups() {
+  const w = $('#work'); w.replaceChildren(); const out = h('div'); const list = h('div');
+  const refresh = async () => { try { const d = await api('GET', '/v1/admin/backups'); const items = d.backups || [];
+    list.replaceChildren(items.length ? simpleTable(Object.keys(items[0]), items.map(b => Object.values(b))) : h('p', { class: 'muted', text: 'No backups yet.' })); } catch (e) { list.replaceChildren(h('p', { class: 'err', text: e.message })); } };
+  w.append(h('div', { class: 'pane' }, h('h2', { text: 'Backups & health' }), h('div', { class: 'row' },
+    btn('Back up now', async () => { try { const d = await api('POST', '/v1/admin/backup'); toast('Backup created: ' + d.name); await refresh(); } catch (e) { toast(e.message, true); } }, 'primary'),
+    btn('Check database', async () => { try { const d = await api('GET', '/v1/admin/check'); out.replaceChildren(h('p', { class: d.ok ? '' : 'err', text: (d.ok ? '✓ Database is healthy. ' : '✗ Problem found. ') + JSON.stringify(d) })); } catch (e) { out.replaceChildren(h('p', { class: 'err', text: e.message })); } })),
+    out, h('h3', { text: 'Backups' }), list)); await refresh();
+}
+
+// ---- start ------------------------------------------------------------------
+window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+(async () => {
+  S.key = sessionStorage.getItem('zk_key') || localStorage.getItem('zk_key') || '';
+  if (S.key) { try { await connect(); return; } catch (e) { /* fall through to the login form */ } }
+  viewLogin();
+})();
+</script>
+</body>
+</html>
